@@ -713,6 +713,348 @@ def summarise(ds):
 
 
 # ---------------------------------------------------------------------------
+# Intraseasonal diagnostics
+# ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Shared intraseasonal helper
+# ---------------------------------------------------------------------------
+
+def _eq_bandpass(ds, var_da, lat_name, lat_band=10.0,
+                 low_period=100.0, high_period=20.0):
+    """Equatorial mean, deseasonalize, and bandpass filter.
+    Returns (anom, filtered, dt_days) — both (time, lon) numpy arrays."""
+    from scipy.signal import butter, filtfilt
+    import pandas as pd
+
+    lat = ds[lat_name].values
+    eq_var = var_da.isel({lat_name: np.abs(lat) <= lat_band})
+    w = lat_weights(eq_var[lat_name])
+    eq_mean = eq_var.weighted(w).mean(dim=lat_name)
+
+    time_coord = ds["time"]
+    try:
+        import cftime
+        months = xr.DataArray(
+            [t.month for t in time_coord.values],
+            dims="time", coords={"time": time_coord},
+        )
+    except Exception:
+        months = time_coord.dt.month
+    clim = eq_mean.groupby(months).mean("time")
+    anom = (eq_mean.groupby(months) - clim).values
+
+    times = time_coord.values
+    try:
+        import cftime as _cft
+        if isinstance(times[0], _cft.datetime):
+            dt_days = (times[1] - times[0]).total_seconds() / 86400.0
+        else:
+            dt_days = float(
+                (pd.Timestamp(times[1]) - pd.Timestamp(times[0])
+                 ).total_seconds() / 86400.0
+            )
+    except Exception:
+        dt_days = 1.0
+
+    fs = 1.0 / dt_days
+    b, a = butter(4, [1.0 / low_period, 1.0 / high_period],
+                  btype="band", fs=fs)
+    filtered = filtfilt(b, a, anom, axis=0)
+    return anom, filtered, dt_days
+
+
+# ---------------------------------------------------------------------------
+# Intraseasonal diagnostics
+# ---------------------------------------------------------------------------
+
+def plot_mjo_lag_lon(ds, lat_name, lon_name, outdir):
+    """23 -- MJO lag-longitude correlation diagram."""
+    if _PRECT not in ds and "FLUT" not in ds:
+        print("  [skip] needs surface_precipitation_rate or FLUT")
+        return
+
+    var = prect_mm_per_day(ds) if _PRECT in ds else ds["FLUT"]
+    var_label = "Precip (mm/day)" if _PRECT in ds else "OLR (W/m²)"
+
+    _, filtered, dt_days = _eq_bandpass(ds, var, lat_name)
+    lon = ds[lon_name].values
+
+    # Reference: 80°E (Indian Ocean)
+    ref_idx = int(np.argmin(np.abs(lon - 80.0)))
+    ref = filtered[:, ref_idx]
+    n_t = len(ref)
+
+    max_lag_steps = int(round(40.0 / dt_days))
+    lags = np.arange(-max_lag_steps, max_lag_steps + 1)
+
+    corr = np.zeros((len(lags), filtered.shape[1]))
+    for li, lag in enumerate(lags):
+        if lag > 0:
+            r, v = ref[:n_t - lag], filtered[lag:, :]
+        elif lag < 0:
+            r, v = ref[-lag:], filtered[:n_t + lag, :]
+        else:
+            r, v = ref, filtered
+        r_std = r.std()
+        if r_std == 0:
+            continue
+        v_std = v.std(axis=0)
+        r_a = r - r.mean()
+        v_a = v - v.mean(axis=0)
+        denom = len(r_a) * r_std * np.where(v_std > 0, v_std, 1.0)
+        corr[li] = np.dot(r_a, v_a) / denom
+
+    fig, ax = plt.subplots(figsize=(13, 7))
+    im = ax.pcolormesh(lon, lags * dt_days, corr,
+                       cmap="RdBu_r", vmin=-0.6, vmax=0.6,
+                       shading="auto", rasterized=True)
+    plt.colorbar(im, ax=ax, label="Lagged correlation", pad=0.02, shrink=0.85)
+    ax.axhline(0, color="k", lw=0.8, ls="--")
+    ax.axvline(80, color="gray", lw=1.0, ls="--")
+    ax.set_xlabel("Longitude (°E)")
+    ax.set_ylabel("Lag (days)  [− leads reference · + follows]")
+    ax.set_title(
+        f"MJO Lag-Longitude Correlation — Equatorial {var_label}\n"
+        "20–100 Day Bandpass · Reference: 80°E (Indian Ocean)"
+    )
+    ax.grid(True, linewidth=0.3, alpha=0.5)
+    fig.tight_layout()
+    save(fig, outdir, "23_mjo_lag_longitude.png")
+
+
+def plot_wk_spectrum(ds, lat_name, lon_name, outdir):
+    """24 -- Wheeler-Kiladis wavenumber-frequency power spectrum."""
+    from scipy.signal import detrend
+
+    if _PRECT not in ds and "FLUT" not in ds:
+        print("  [skip] needs surface_precipitation_rate or FLUT")
+        return
+
+    var = prect_mm_per_day(ds) if _PRECT in ds else ds["FLUT"]
+    var_label = "Precip" if _PRECT in ds else "OLR"
+
+    # Symmetric equatorial component (15°S–15°N)
+    lat = ds[lat_name].values
+    eq_var = var.isel({lat_name: np.abs(lat) <= 15.0})
+    w = lat_weights(eq_var[lat_name])
+    eq_mean = eq_var.weighted(w).mean(dim=lat_name)
+
+    time_coord = ds["time"]
+    try:
+        import cftime
+        months = xr.DataArray(
+            [t.month for t in time_coord.values],
+            dims="time", coords={"time": time_coord},
+        )
+    except Exception:
+        months = time_coord.dt.month
+    clim = eq_mean.groupby(months).mean("time")
+    anom = (eq_mean.groupby(months) - clim).values
+
+    import pandas as pd
+    times = time_coord.values
+    try:
+        import cftime as _cft
+        if isinstance(times[0], _cft.datetime):
+            dt_days = (times[1] - times[0]).total_seconds() / 86400.0
+        else:
+            dt_days = float(
+                (pd.Timestamp(times[1]) - pd.Timestamp(times[0])
+                 ).total_seconds() / 86400.0
+            )
+    except Exception:
+        dt_days = 1.0
+
+    n_time, n_lon = anom.shape
+    anom = detrend(anom, axis=0) * np.hanning(n_time)[:, np.newaxis]
+
+    # 2D FFT → power, shift both axes
+    spec2d = np.fft.fft2(anom)
+    power = np.fft.fftshift(np.abs(spec2d) ** 2 / (n_time * n_lon))
+
+    freqs_all = np.fft.fftshift(np.fft.fftfreq(n_time, d=dt_days))
+    wvnums = np.fft.fftshift(
+        np.fft.fftfreq(n_lon, d=1.0 / n_lon)).astype(int)
+
+    # Positive frequencies only
+    pos = freqs_all > 0
+    freqs = freqs_all[pos]
+    power = power[pos, :]
+
+    # Restrict to useful display range
+    wv_mask = (wvnums >= -15) & (wvnums <= 15)
+    fr_mask = (freqs >= 1.0 / 96.0) & (freqs <= 0.5)
+    wv_plot = wvnums[wv_mask]
+    fr_plot = freqs[fr_mask]
+    pow_plot = power[np.ix_(fr_mask, wv_mask)]
+
+    # Smooth background with repeated 1-2-1 filter
+    def _smooth(arr, n=20):
+        k = np.array([0.25, 0.5, 0.25])
+        out = arr.copy()
+        for _ in range(n):
+            for i in range(out.shape[1]):
+                out[:, i] = np.convolve(out[:, i], k, mode="same")
+            for i in range(out.shape[0]):
+                out[i, :] = np.convolve(out[i, :], k, mode="same")
+        return out
+
+    bg = _smooth(pow_plot.copy())
+    with np.errstate(divide="ignore", invalid="ignore"):
+        normalized = np.where(bg > 0, pow_plot / bg, np.nan)
+
+    # Dispersion curves (h = 25 m)
+    g, a_e, beta = 9.81, 6.371e6, 2.28e-11
+    c = np.sqrt(g * 25)
+    k_e = np.linspace(1, 15, 300)
+    k_w = np.linspace(-15, -1, 300)
+    f_kelvin = (k_e / a_e) * c / (2 * np.pi) * 86400
+    f_er_raw = -beta * (k_w / a_e) / (
+        (k_w / a_e) ** 2 + 3 * beta / c) / (2 * np.pi) * 86400
+    f_er = np.where(f_er_raw > 0, f_er_raw, np.nan)
+
+    fig, ax = plt.subplots(figsize=(11, 8))
+    im = ax.pcolormesh(wv_plot, fr_plot, normalized,
+                       cmap="YlOrRd", vmin=1.0, vmax=3.0,
+                       shading="auto", rasterized=True)
+    plt.colorbar(im, ax=ax, label="Power / Background",
+                 pad=0.02, shrink=0.85)
+    ax.plot(k_e, f_kelvin, color="deepskyblue", lw=1.5,
+            label="Kelvin (h=25m)")
+    ax.plot(k_w, f_er, color="limegreen", lw=1.5,
+            label="ER n=1 (h=25m)")
+    ax.plot([1, 3, 3, 1, 1], [1/90, 1/90, 1/30, 1/30, 1/90],
+            "k-", lw=2.0, label="MJO (k=1–3, 30–90d)")
+    ax.axvline(0, color="k", lw=0.6)
+    ax.set_xlabel("Zonal Wavenumber  (+ eastward / − westward)")
+    ax.set_ylabel("Frequency (cycles day⁻¹)")
+    ax.set_title(
+        f"Wheeler-Kiladis Wavenumber-Frequency Spectrum\n"
+        f"Symmetric Equatorial {var_label} (15°S–15°N)"
+    )
+    ax.set_xlim(-15, 15)
+    ax.set_ylim(fr_plot.min(), fr_plot.max())
+    ax2 = ax.twinx()
+    yticks = np.array([1/90, 1/60, 1/30, 1/20, 1/10, 1/5])
+    yticks = yticks[(yticks >= fr_plot.min()) & (yticks <= fr_plot.max())]
+    ax2.set_ylim(ax.get_ylim())
+    ax2.set_yticks(yticks)
+    ax2.set_yticklabels([f"{int(round(1/f))}d" for f in yticks])
+    ax2.set_ylabel("Period")
+    ax.legend(fontsize=9, loc="upper right")
+    ax.grid(True, linewidth=0.3, alpha=0.4)
+    fig.tight_layout()
+    save(fig, outdir, "24_wk_spectrum.png")
+
+
+def plot_mjo_composites(ds, lat_name, lon_name, outdir):
+    """25 -- MJO phase composites (8 phases, precip-EOF-based index)."""
+    from scipy.signal import butter, filtfilt
+    from numpy.linalg import svd
+
+    if _PRECT not in ds:
+        print(f"  [skip] needs {_PRECT}")
+        return
+
+    prect = prect_mm_per_day(ds)
+    lat = ds[lat_name].values
+    lon = ds[lon_name].values
+    time_coord = ds["time"]
+
+    try:
+        import cftime
+        months = xr.DataArray(
+            [t.month for t in time_coord.values],
+            dims="time", coords={"time": time_coord},
+        )
+    except Exception:
+        months = time_coord.dt.month
+    clim3d = prect.groupby(months).mean("time")
+    anom3d = (prect.groupby(months) - clim3d).values  # (T, lat, lon)
+
+    import pandas as pd
+    times = time_coord.values
+    try:
+        import cftime as _cft
+        if isinstance(times[0], _cft.datetime):
+            dt_days = (times[1] - times[0]).total_seconds() / 86400.0
+        else:
+            dt_days = float(
+                (pd.Timestamp(times[1]) - pd.Timestamp(times[0])
+                 ).total_seconds() / 86400.0
+            )
+    except Exception:
+        dt_days = 1.0
+
+    fs = 1.0 / dt_days
+    b, a_c = butter(4, [1.0 / 100.0, 1.0 / 20.0], btype="band", fs=fs)
+
+    # Equatorial mean for PC derivation
+    eq_mask = np.abs(lat) <= 10.0
+    w = np.cos(np.deg2rad(lat[eq_mask]))
+    w /= w.sum()
+    eq_mean = np.sum(
+        anom3d[:, eq_mask, :] * w[np.newaxis, :, np.newaxis], axis=1)
+    eq_filt = filtfilt(b, a_c, eq_mean, axis=0)
+
+    # EOF via SVD → PC1 and PC2 define MJO phase space
+    eq_norm = eq_filt / (eq_filt.std() + 1e-10)
+    U, s, _ = svd(eq_norm, full_matrices=False)
+    pc1 = U[:, 0] * s[0]
+    pc2 = U[:, 1] * s[1]
+    pc1 /= pc1.std()
+    pc2 /= pc2.std()
+
+    amplitude = np.sqrt(pc1 ** 2 + pc2 ** 2)
+    active = amplitude > 1.0
+    phase = (((np.arctan2(pc2, pc1) + np.pi) / (2 * np.pi) * 8
+              ).astype(int)) % 8
+
+    # Bandpass full 3D field (vectorized along time axis)
+    anom_filt = filtfilt(b, a_c, anom3d, axis=0)
+
+    phase_names = [
+        "Phase 1\n(W. Indian Ocean)", "Phase 2\n(Indian Ocean)",
+        "Phase 3\n(E. Indian Ocean)", "Phase 4\n(Maritime Continent)",
+        "Phase 5\n(W. Pacific)",      "Phase 6\n(C. Pacific)",
+        "Phase 7\n(E. Pacific)",      "Phase 8\n(W. Hemisphere)",
+    ]
+    vlim = 2.0
+    fig, axes = plt.subplots(2, 4, figsize=(18, 8))
+    last_im = None
+    for ph, ax in enumerate(axes.flatten()):
+        mask = active & (phase == ph)
+        n_days = int(mask.sum())
+        if n_days < 5:
+            ax.set_title(f"Phase {ph+1}  (n={n_days}, insufficient)",
+                         fontsize=8)
+            ax.axis("off")
+            continue
+        composite = anom_filt[mask].mean(axis=0)
+        last_im = ax.pcolormesh(lon, lat, composite, cmap="BrBG",
+                                vmin=-vlim, vmax=vlim,
+                                shading="auto", rasterized=True)
+        ax.set_title(f"{phase_names[ph]}\nn={n_days}", fontsize=8)
+        if ph % 4 == 0:
+            ax.set_ylabel("Lat")
+        if ph >= 4:
+            ax.set_xlabel("Lon")
+
+    if last_im is not None:
+        fig.colorbar(last_im, ax=axes.ravel().tolist(),
+                     label="Precip anomaly (mm/day)",
+                     shrink=0.6, pad=0.02)
+    fig.suptitle(
+        "MJO Phase Composites — 20–100 Day Bandpass Precipitation Anomaly\n"
+        "(Phases from precip-EOF index, active MJO: amplitude > 1σ)",
+        fontsize=12,
+    )
+    fig.tight_layout()
+    save(fig, outdir, "25_mjo_composites.png")
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -723,6 +1065,7 @@ ALL_PLOTS = [
     "water_cycle",
     "surface_pressure", "radiation", "surface_energy",
     "seasonal", "ts_clim",
+    "mjo_lag_lon", "wk_spectrum", "mjo_composites",
 ]
 
 
@@ -816,6 +1159,12 @@ def main():
         plot_seasonal_cycle(ds, lat_name, lon_name, outdir)
     if "ts_clim"          in plots:
         plot_ts_climatology(ds, lat_name, lon_name, outdir)
+    if "mjo_lag_lon"     in plots:
+        plot_mjo_lag_lon(ds, lat_name, lon_name, outdir)
+    if "wk_spectrum"     in plots:
+        plot_wk_spectrum(ds, lat_name, lon_name, outdir)
+    if "mjo_composites"  in plots:
+        plot_mjo_composites(ds, lat_name, lon_name, outdir)
 
     print(f"\nDone. All figures saved to {outdir}/")
 

@@ -562,6 +562,7 @@
       <div class="nav-section-label">Dynamics</div>
       <a class="nav-link" href="#sec-dynamics"><span class="nav-dot"></span>Atmospheric Dynamics</a>
       <a class="nav-link" href="#sec-vertical"><span class="nav-dot"></span>Vertical Structure</a>
+      <a class="nav-link" href="#sec-intraseasonal"><span class="nav-dot"></span>Intraseasonal</a>
     </div>
   </nav>
 
@@ -584,8 +585,8 @@
       variability, and vertical atmospheric structure.
     </p>
     <div class="hero-stats">
-      <div class="stat"><span class="stat-val">22</span><span class="stat-label">Diagnostic Figures</span></div>
-      <div class="stat"><span class="stat-val">6</span><span class="stat-label">Analysis Sections</span></div>
+      <div class="stat"><span class="stat-val">25</span><span class="stat-label">Diagnostic Figures</span></div>
+      <div class="stat"><span class="stat-val">7</span><span class="stat-label">Analysis Sections</span></div>
       <div class="stat"><span class="stat-val">8</span><span class="stat-label">Vertical Levels</span></div>
     </div>
   </div>
@@ -1137,6 +1138,84 @@
           </div>
           <div class="card-title">Specific Total Water — All Levels</div>
           <div class="card-desc">All 8 moisture levels overlaid (latitude on x, kg/kg on y). Shows the sharp vertical moisture gradient from stratosphere to boundary layer.</div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ══ Section 7 · Intraseasonal ══════════════════════════ -->
+  <section class="diag-section" id="sec-intraseasonal">
+    <div class="section-header">
+      <span class="section-num">07</span>
+      <div class="section-title-wrap">
+        <h2>Intraseasonal Variability</h2>
+        <p>MJO and 20–100 day bandpass-filtered diagnostics of equatorial variability.</p>
+      </div>
+      <span class="section-count">3 figures</span>
+    </div>
+    <div class="fig-grid wide">
+
+      <div class="fig-card" data-src="figs/23_mjo_lag_longitude.png"
+           data-title="MJO Lag-Longitude Correlation" data-desc="Lagged correlation of 20–100 day bandpass-filtered equatorial precipitation vs a reference point at 80°E (Indian Ocean). MJO eastward propagation at ~5 m/s appears as a diagonal band tilting from lower-left to upper-right.">
+        <div class="card-img-wrap">
+          <img src="figs/23_mjo_lag_longitude.png" alt="MJO Lag-Longitude" loading="lazy"
+               onerror="this.replaceWith(placeholder('MJO Lag-Longitude'))">
+          <div class="zoom-hint">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+            Click to expand
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="card-meta">
+            <span class="card-num">23</span>
+            <span class="card-tag">MJO</span>
+            <span class="card-tag">Lag-Longitude</span>
+          </div>
+          <div class="card-title">MJO Lag-Longitude Correlation</div>
+          <div class="card-desc">Lagged correlation of 20–100 day bandpass equatorial precip vs reference at 80°E. MJO eastward propagation (~5 m/s) appears as a diagonal band tilting from lower-left to upper-right across longitudes.</div>
+        </div>
+      </div>
+
+      <div class="fig-card" data-src="figs/24_wk_spectrum.png"
+           data-title="Wheeler-Kiladis Spectrum" data-desc="Wavenumber-frequency power spectrum (power normalized by smooth background) of symmetric equatorial precipitation. MJO signal appears at wavenumbers 1–3, periods 30–90 days. Kelvin and n=1 ER dispersion curves overlaid.">
+        <div class="card-img-wrap">
+          <img src="figs/24_wk_spectrum.png" alt="Wheeler-Kiladis Spectrum" loading="lazy"
+               onerror="this.replaceWith(placeholder('Wheeler-Kiladis Spectrum'))">
+          <div class="zoom-hint">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+            Click to expand
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="card-meta">
+            <span class="card-num">24</span>
+            <span class="card-tag">MJO</span>
+            <span class="card-tag">Wheeler-Kiladis</span>
+          </div>
+          <div class="card-title">Wheeler-Kiladis Wavenumber-Frequency Spectrum</div>
+          <div class="card-desc">2D power spectrum (normalized by background) of symmetric equatorial precip. Enhanced power at wavenumber 1–3, period 30–90d = MJO. Kelvin and n=1 ER dispersion curves (h=25m) overlaid.</div>
+        </div>
+      </div>
+
+      <div class="fig-card" data-src="figs/25_mjo_composites.png"
+           data-title="MJO Phase Composites" data-desc="Eight-panel composite maps of 20–100 day bandpass precipitation anomaly for each MJO phase. Phases are defined from PC1/PC2 of the bandpass-filtered equatorial precip EOF index, active MJO events only (amplitude > 1σ).">
+        <div class="card-img-wrap">
+          <img src="figs/25_mjo_composites.png" alt="MJO Phase Composites" loading="lazy"
+               onerror="this.replaceWith(placeholder('MJO Phase Composites'))">
+          <div class="zoom-hint">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+            Click to expand
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="card-meta">
+            <span class="card-num">25</span>
+            <span class="card-tag">MJO</span>
+            <span class="card-tag">Composites</span>
+          </div>
+          <div class="card-title">MJO Phase Composites — 8 Phases</div>
+          <div class="card-desc">Composite precipitation anomaly maps for each of 8 MJO phases derived from a precip-EOF index. Shows the eastward march of enhanced/suppressed convection from the Indian Ocean to the Pacific.</div>
         </div>
       </div>
 
